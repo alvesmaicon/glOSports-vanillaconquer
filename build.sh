@@ -16,7 +16,7 @@ IMAGE=glosports-vanillaconquer
 if [ ! -f /.dockerenv ]; then
     docker image inspect $IMAGE >/dev/null 2>&1 || docker build -t $IMAGE "$HERE"
     # the image has no git
-    APP_VERSION=${APP_VERSION:-$(git -C "$HERE" describe --tags --always --dirty)}
+    export APP_VERSION=${APP_VERSION:-$(git -C "$HERE" describe --tags --always --dirty)}
     exec docker run --rm -i -v "$HERE:/repo" -v vanillaconquer-work:/work -e APP_VERSION -e SHOT_STEPS $IMAGE \
         /repo/build.sh "$@"
 fi
