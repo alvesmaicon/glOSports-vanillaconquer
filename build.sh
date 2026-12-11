@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Red Alert for goodluckOS, without the game: Vanilla Conquer's vanillara and OpenAL Soft, for armhf.
-#   ./build.sh               the game, out/redalert (vanillara, lib/libopenal.so.1)
+#   ./build.sh               the game, out/redalert (vanillara, lib/libopenal.so.1, isoextract)
+#   ./build.sh app           the App Installer's zip, out/RedAlert-<version>.zip (APP_VERSION, or git's)
 #   ./build.sh data          the game's files from game/ into out/data: EA's freeware CD (RedAlert1_*Disc.rar,
 #                            or its .iso) or the demo (ra95demo.zip)
 #   ./build.sh shot [secs]   the game under qemu-arm on Xvfb with out/data, a screenshot every 10 s into
@@ -14,6 +15,8 @@ IMAGE=glosports-vanillaconquer
 
 if [ ! -f /.dockerenv ]; then
     docker image inspect $IMAGE >/dev/null 2>&1 || docker build -t $IMAGE "$HERE"
+    # the image has no git
+    APP_VERSION=${APP_VERSION:-$(git -C "$HERE" describe --tags --always --dirty)}
     exec docker run --rm -i -v "$HERE:/repo" -v vanillaconquer-work:/work -e APP_VERSION -e SHOT_STEPS $IMAGE \
         /repo/build.sh "$@"
 fi
@@ -86,6 +89,30 @@ game() {
     arm-linux-gnueabihf-gcc $ARMFLAGS -Wall -s /repo/native/isoextract.c -o "$P/isoextract"
     file "$P/vanillara"
     arm-linux-gnueabihf-readelf -d "$P/vanillara" | grep -E 'NEEDED|RUNPATH'
+}
+
+# The App Installer's zip: the game, the first start's screen and app/, with the licenses of what it carries
+app() {
+    local a=$OUT/app/RedAlert v=$APP_VERSION zip
+    game
+    rm -rf "$a"
+    mkdir -p "$a/lib" "$a/licenses"
+    cp -r /repo/app/. "$a/"
+    cp "$P/vanillara" "$P/isoextract" "$a/"
+    cp "$P/lib/libopenal.so.1" "$a/lib/"
+    arm-linux-gnueabihf-gcc $ARMFLAGS -Wall -D_REENTRANT $(arm-linux-gnueabihf-pkg-config --cflags sdl2) \
+        /repo/native/setup.c -o "$a/setup" -lSDL2 -lSDL2_ttf -s
+    cp "$SRC/vanilla-conquer/License.txt" "$a/licenses/VanillaConquer.License.txt"
+    cp "$SRC/openal-soft/COPYING" "$a/licenses/OpenALSoft.COPYING.txt"
+    printf 'lib/libopenal.so.1 is OpenAL Soft %s, unmodified; its source:\nhttps://github.com/kcat/openal-soft/archive/refs/tags/%s.tar.gz\nvanillara is Vanilla Conquer %s, unmodified; its source:\nhttps://github.com/TheAssemblyArmada/Vanilla-Conquer/tree/%s\n' \
+        $OPENAL $OPENAL $VC $VC > "$a/licenses/SOURCES.txt"
+    cp /repo/LICENSE "$a/licenses/LICENSE.txt"
+    cp /repo/licenses/* "$a/licenses/"
+    sed -i "s/@VERSION@/$v/" "$a/app.puppy"
+    zip=$OUT/RedAlert-$v.zip
+    rm -f "$zip"
+    (cd "$OUT/app" && zip -q -r -9 "$zip" RedAlert)
+    echo "== out/${zip##*/}: $(find "$a" -type f | wc -l) files, $(du -sk "$a" | cut -f1) KB unpacked, $(($(stat -c %s "$zip") / 1024)) KB zipped"
 }
 
 # the engine's own user folder holds the game's files, its settings and the saves
@@ -164,6 +191,8 @@ shot() {
 
 case "${1:-game}" in
     game) game ;;
+    app) app ;;
+    icon) sh /repo/tools/icon.sh ;;
     data) data ;;
     shot) shift; shot "$@" ;;
     *) sed -n '2,8p' "$0"; exit 1 ;;

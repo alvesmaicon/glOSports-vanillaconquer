@@ -1,0 +1,10 @@
+# Red Alert for goodluckOS's App Installer; build.sh app fills in the version. Its first start brings in the game's
+# files from HOME: EA's freeware CDs (redalert.sh).
+[ENTRY]
+CATEGORY=Games
+NAME=Command & Conquer: Red Alert
+DESCRIPTION=The 1996 strategy game, on Vanilla Conquer: put EA's freeware CDs (or the demo) in HOME and open this
+DESCRIPTION_pt-BR=O jogo de estratégia de 1996, no Vanilla Conquer: coloque na HOME os CDs gratuitos da EA (ou a demo) e abra aqui
+COMMAND=sh redalert.sh
+ICON=icon.png
+VERSION=@VERSION@
