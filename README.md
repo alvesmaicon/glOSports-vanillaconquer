@@ -2,7 +2,7 @@
 
 Command & Conquer: Red Alert on goodluckOS handhelds (GA36-MB, Allwinner A33), through [Vanilla Conquer](https://github.com/TheAssemblyArmada/Vanilla-Conquer), the portable build of the game's engine from the source code EA released under the GPL in 2020. Nothing of the game is in this repository: it plays the freeware CDs EA gave away in 2008, or the official demo.
 
-**Status: work in progress.** The game plays well on a GA36-MB with goodluckOS 0.1.0 (Mesa's lima) and on an R36H (RK3326), with sound and the gamepad. The frame rate hasn't been measured. The app can also download EA's CDs by itself, once the player takes EA's licence; that part is in the code but stays off until both CDs' checksums are in the app and it has been tried on a console.
+**Status: work in progress.** The game plays well on a GA36-MB with goodluckOS 0.1.0 (Mesa's lima) and on an R36H (RK3326), with sound and the gamepad. The frame rate hasn't been measured. The app can also download EA's CDs by itself, once the player takes EA's licence: tried on an R36H over the USB network, with the two RARs served by a computer (the console's HTTPS to the Internet Archive was checked apart).
 
 ## Getting the game
 
@@ -15,13 +15,17 @@ Copy them to the console's HOME as they are, no need to unpack them (the ISO ima
 
 Westwood's demo, `ra95demo.zip` (a few missions), works as well, in place of the CDs.
 
+Or the app downloads them itself, when the console is on the internet: see below.
+
 ## Installing
 
 1. **The app.** Download `RedAlert-*.zip` from [Releases](https://github.com/alvesmaicon/glOSports-vanillaconquer/releases), copy it to the `apps` folder of the console's HOME and install it with the App Installer. Without the App Installer, see below.
 2. **The game.** Copy the RARs (or the ISOs, or the demo's zip) to HOME, anywhere but the `apps` folder: over USB, where the console shows up as a drive, or with the card in a card reader.
-3. **Open Command & Conquer: Red Alert** in the launcher, among the games. The first time, a screen shows it copying the game's files into `HOME/.config/vanilla-conquer/vanillara` (a minute or two from an ISO, a few minutes from a RAR), then the game starts. A CD copied to HOME later is added at the next start. When it finds no game, the screen says what to copy.
+3. **Open Command & Conquer: Red Alert** in the launcher, among the games. The first time, a screen shows it copying the game's files into `HOME/.config/vanilla-conquer/vanillara` (a minute or two from an ISO, a few minutes from a RAR), then the game starts. A CD copied to HOME later is added at the next start. When it finds no game, the screen says what to copy, or offers the download.
 
 The first start needs about 500 MB free in HOME for each CD. Afterwards the RARs or ISOs can be deleted.
+
+**The download.** With no game in HOME, the first start offers to download EA's two CDs, about 1 GB, from the Internet Archive: *Read the licence* shows EA's licence, and *Download* means you take it. The console needs the internet over its USB cable, in network mode, with a phone or a computer sharing its connection (goodluckOS 0.1.0 has no network mode: copy the CDs there). The screen shows each CD's download, its check and its copy; the copy takes about a minute per CD, and the download as long as the Internet Archive takes to send 500 MB. Each RAR is deleted once copied, so it needs about 1.1 GB free in HOME while it works, and 1 GB afterwards. When the download stops (no internet, the Archive busy), the next start offers to finish it, and it goes on from where it stopped.
 
 **Without the App Installer** (goodluckOS 0.1.0 has none): unzip `RedAlert-*.zip` into the `apps` folder of HOME, so that there is `HOME/apps/RedAlert/redalert.sh` (some unzip tools add a folder named after the zip in between: move `RedAlert` up if so). Then open `HOME/apps.puppy` in a plain text editor (Notepad on Windows; TextEdit on a Mac, after Format > Make Plain Text), add these lines at the end and save it:
 
@@ -71,7 +75,7 @@ It runs in Docker (Debian trixie with the armhf cross compiler), with the source
 
 | File | |
 |---|---|
-| `app/redalert.sh` | the app: finds the CDs or the demo in HOME and copies the game's files the first time, writes the engine's settings (640x480, the gamepad on), then starts the game; and the download, once both CDs' checksums are in it |
+| `app/redalert.sh` | the app: finds the CDs or the demo in HOME and copies the game's files the first time, writes the engine's settings (640x480, the gamepad on), then starts the game; or downloads EA's CDs first, when the player takes EA's licence |
 | `app/app.puppy`, `app/icon.png` | the launcher's entry and the icon (`tools/icon.sh`) |
 | `app/EA-EULA.txt` | EA's licence for the freeware release, shown before the download |
 | `native/cdextract.c` | takes files out of a CD's ISO image, as it is or inside EA's RAR (libarchive), reading it only forward |
