@@ -1,0 +1,55 @@
+name: App
+
+# The App Installer's zip (./build.sh app), with nothing of the game in it: on every push to main as an artifact,
+# and for a tag like v0.1.0 as that tag's release, with RELEASE.md as its notes.
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # a tag names the version
+      - name: Build the app
+        run: |
+          v=$(git describe --tags --always)
+          case $GITHUB_REF in refs/tags/v*) v=${GITHUB_REF_NAME#v} ;; esac
+          APP_VERSION=$v ./build.sh app
+          ls -la out/*.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app
+          path: out/*.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      # a release already made by hand gets this zip in place of its own
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" out/*.zip --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$GITHUB_REF_NAME" out/*.zip --repo "$GITHUB_REPOSITORY" \
+              --title "Red Alert ${GITHUB_REF_NAME#v} for goodluckOS" --notes-file RELEASE.md
+          fi

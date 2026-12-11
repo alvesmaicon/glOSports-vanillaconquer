@@ -18,6 +18,8 @@ SIZE_allied=524014608
 MD5_allied=0a528b4d12d01b9076c16687ebf821b0
 SIZE_soviet=
 MD5_soviet=
+# the download is offered once both CDs' size and md5 are known
+can_download() { [ -n "$MD5_allied" ] && [ -n "$MD5_soviet" ] && [ -n "$SIZE_allied" ] && [ -n "$SIZE_soviet" ]; }
 
 # the Portuguese is here, not in goodluckOS's pt-BR.lang, so that the app brings its messages' translation
 LANGUAGE=$(sed -n 's/^language=//p' "$HOME/.config/puppy/settings" 2>/dev/null | tail -n 1)
@@ -26,7 +28,7 @@ translate() {
     awk -v key="$1" 'index($0, key " = ") == 1 { print substr($0, length(key) + 4); exit }' <<'LANG'
 Getting the game ready = Preparando o jogo
 Looking for Red Alert in HOME = Procurando o Red Alert na HOME
-No Red Alert in HOME. Copy EA's CDs (RedAlert1_AlliedDisc.rar and RedAlert1_SovietDisc.rar, or their ISO images) or the demo (ra95demo.zip) to HOME, or let the app download the CDs, and open Red Alert again = Nenhum Red Alert na HOME. Copie os CDs da EA (RedAlert1_AlliedDisc.rar e RedAlert1_SovietDisc.rar, ou as imagens ISO deles) ou a demo (ra95demo.zip) para a HOME, ou deixe o app baixar os CDs, e abra o Red Alert de novo
+No Red Alert in HOME. Copy EA's CDs (RedAlert1_AlliedDisc.rar and RedAlert1_SovietDisc.rar, or their ISO images) or the demo (ra95demo.zip) to HOME and open Red Alert again = Nenhum Red Alert na HOME. Copie os CDs da EA (RedAlert1_AlliedDisc.rar e RedAlert1_SovietDisc.rar, ou as imagens ISO deles) ou a demo (ra95demo.zip) para a HOME e abra o Red Alert de novo
 Not enough room in HOME: %s MB free, %s MB needed = Falta espaço na HOME: %s MB livres, %s MB necessários
 Copying the Allied CD = Copiando o CD dos Aliados
 Copying the Soviet CD = Copiando o CD dos Soviéticos
@@ -184,7 +186,7 @@ import() {
     done
     if ! ready; then
         demo=$(find_demo)
-        [ -n "$demo" ] || fail "No Red Alert in HOME. Copy EA's CDs (RedAlert1_AlliedDisc.rar and RedAlert1_SovietDisc.rar, or their ISO images) or the demo (ra95demo.zip) to HOME, or let the app download the CDs, and open Red Alert again"
+        [ -n "$demo" ] || fail "No Red Alert in HOME. Copy EA's CDs (RedAlert1_AlliedDisc.rar and RedAlert1_SovietDisc.rar, or their ISO images) or the demo (ra95demo.zip) to HOME and open Red Alert again"
         room 30
         say S "Copying the demo"
         rm -rf "$data/demo"
@@ -238,7 +240,7 @@ elif ! has_cd allied || ! has_cd soviet; then
 fi
 # with no CD in HOME, the download: offered before the first game, and again while one the player chose is missing
 get=
-if [ -z "$cds" ]; then
+if [ -z "$cds" ] && can_download; then
     missing=$(for sub in allied soviet; do has_cd $sub || printf '%s ' $sub; done)
     if ! ready; then
         ask_download first && get=$missing
