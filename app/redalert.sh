@@ -16,8 +16,8 @@ URL_allied=https://web.archive.org/web/20100130215623id_/$EA/RedAlert1_AlliedDis
 URL_soviet=https://web.archive.org/web/20100130220258id_/$EA/RedAlert1_SovietDisc.rar
 SIZE_allied=524014608
 MD5_allied=0a528b4d12d01b9076c16687ebf821b0
-SIZE_soviet=
-MD5_soviet=
+SIZE_soviet=526433084
+MD5_soviet=0035bad1775dfe3a7cf4de807b41a135
 # the download is offered once both CDs' size and md5 are known
 can_download() { [ -n "$MD5_allied" ] && [ -n "$MD5_soviet" ] && [ -n "$SIZE_allied" ] && [ -n "$SIZE_soviet" ]; }
 
@@ -105,7 +105,7 @@ ready() { [ -f "$data/REDALERT.MIX" ] && { has_cd allied || has_cd soviet || [ -
 # one CD, an ISO or EA's RAR: its REDALERT.MIX (the same on both) and its MAIN.MIX in allied/ or soviet/; the demo's
 # files go
 copy_cd() {
-    room 500
+    room 560
     if [ "$1" = allied ]; then say S "Copying the Allied CD"; else say S "Copying the Soviet CD"; fi
     mkdir -p "$data/$1"
     "$app/cdextract" "$2" INSTALL/REDALERT.MIX "$data/REDALERT.MIX.part" MAIN.MIX "$data/$1/MAIN.MIX.part" | progress
@@ -123,7 +123,7 @@ download_cd() {
     mkdir -p "$dl"
     [ -f "$rar" ] && return 0
     have=$(size_of "$rar.part")
-    room $(((size - have) / 1048576 + 520))
+    room $(((size - have) / 1048576 + 560))
     if [ "$1" = allied ]; then say S "Downloading the Allied CD (%s MB)" $((size / 1048576))
     else say S "Downloading the Soviet CD (%s MB)" $((size / 1048576)); fi
     for try in 1 2; do
