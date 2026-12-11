@@ -129,6 +129,13 @@ if ! ready || [ -n "$cds" ]; then
 fi
 
 # the engine reads its settings from its user folder, which is also where the game's files are
-[ -f "$data/REDALERT.INI" ] || printf '[Paths]\nDataPath=%s\n\n[Video]\nWidth=640\nHeight=480\n' "$data" > "$data/REDALERT.INI"
+ini=$data/REDALERT.INI
+[ -f "$ini" ] || printf '[Paths]\nDataPath=%s\n\n[Video]\nWidth=640\nHeight=480\n' "$data" > "$ini"
+# the gamepad is off unless the INI turns it on, and the engine writes its own value back
+if ! grep -qx 'ControllerEnabled=yes' "$ini"; then
+    awk '{ sub(/\r$/, "") } /^\[/ { mouse = ($0 == "[Mouse]") } mouse && /^ControllerEnabled=/ { next } { print }
+        $0 == "[Mouse]" { print "ControllerEnabled=yes"; done = 1 }
+        END { if (!done) printf "\n[Mouse]\nControllerEnabled=yes\n" }' "$ini" > "$ini.new" && mv "$ini.new" "$ini"
+fi
 grep -E "MemTotal|MemAvailable" /proc/meminfo >> "$log"
 exec "$app/vanillara" >> "$log" 2>&1
