@@ -1,9 +1,12 @@
 // The first start's screen, for what the game itself can't show (no copy of the game in HOME, one it can't run): it
 // draws the lines the launcher writes, each led by its kind: T the title, U the line under it, S a step (the step
 // before it is done), I a note, E an error, D the end, W a prompt that waits for a button; G and P for a progress bar,
-// R its time left's formats. It ends with its input, after the prompt's button when there is one. From
-// glOSports-gdash's setup, after glOSports-harbourmasters' and glOSports-stardew's.
-//   printf 'T ...\nE ...\nW ...\n' | setup <font.ttf>       exits 1 after an error; SETUP_SHOT=<bmp> saves the last frame
+// R its time left's formats; Q a question's buttons (Cancel|Read|Go: left and right choose, A takes one, B the
+// first), L a text file to read in place of the lines (up and down scroll it). It ends with its input, after the
+// prompt's button when there is one. From glOSports-gdash's setup, after glOSports-harbourmasters' and
+// glOSports-stardew's.
+//   printf 'T ...\nE ...\nW ...\n' | setup <font.ttf>       exits 1 after an error, or the button's number after a Q;
+//                                                           SETUP_SHOT=<bmp> saves the last frame
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_ttf.h>
 #include <stdio.h>
@@ -21,6 +24,15 @@ static int nlines;
 static int input_done, changed = 1;
 static SDL_mutex *lock;
 
+// a Q line's buttons and the one chosen; an L line's paragraphs and how far they are scrolled
+#define MAXQ 4
+static char choices[MAXQ][64];
+static int nchoices, chosen;
+#define MAXP 128
+static char *para[MAXP];
+static SDL_Texture *para_tex[MAXP];
+static int para_h[MAXP], npara, scroll, text_h;
+
 static int reader(void *arg)
 {
     char buf[400];
@@ -29,7 +41,7 @@ static int reader(void *arg)
         buf[strcspn(buf, "\r\n")] = 0;
         printf("%s\n", buf);
         fflush(stdout);
-        if (!buf[0] || buf[1] != ' ' || !strchr("TUSIEDWGPR", buf[0]))
+        if (!buf[0] || buf[1] != ' ' || !strchr("TUSIEDWGPRQL", buf[0]))
             continue;
         SDL_LockMutex(lock);
         // a step's progress replaces its last one; when full, the oldest step line goes, never T, U, R or G
@@ -54,6 +66,42 @@ static int reader(void *arg)
     input_done = changed = 1;
     SDL_UnlockMutex(lock);
     return 0;
+}
+
+static int has(char kind)
+{
+    for (int i = 0; i < nlines; i++)
+        if (lines[i].kind == kind)
+            return i + 1;
+    return 0;
+}
+
+// the buttons of the last Q line, split at |
+static void parse_choices(void)
+{
+    int q = 0;
+    for (int i = 0; i < nlines; i++)
+        if (lines[i].kind == 'Q')
+            q = i + 1;
+    nchoices = 0;
+    for (char *p = q ? lines[q - 1].text : NULL; p && *p && nchoices < MAXQ;) {
+        size_t n = strcspn(p, "|");
+        snprintf(choices[nchoices++], sizeof choices[0], "%.*s", (int)n, p);
+        p += n + (p[n] ? 1 : 0);
+    }
+}
+
+// the L line's file, a paragraph per line (a texture each: the whole text would pass the GPU's largest texture)
+static void load_text(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    char buf[4096];
+    while (f && npara < MAXP && fgets(buf, sizeof buf, f)) {
+        buf[strcspn(buf, "\r\n")] = 0;
+        para[npara++] = strdup(buf[0] ? buf : " ");
+    }
+    if (f)
+        fclose(f);
 }
 
 // what follows step i: 'E' failed, 'S' or 'D' done (at that line's time), 0 still running
@@ -179,6 +227,65 @@ static int step_percent(int i)
     return pct;
 }
 
+static void draw_text_file(int top, int bottom)
+{
+    static const SDL_Color soft = {226, 234, 246, 255};
+    SDL_Rect clip = {44, top, W - 88, bottom - top};
+    if (!npara)
+        return;
+    if (!text_h)
+        for (int i = 0; i < npara; i++) {
+            SDL_Surface *s = TTF_RenderUTF8_Blended_Wrapped(small, para[i], soft, W - 96);
+            para_h[i] = (s ? s->h : 18) + 6;
+            para_tex[i] = s ? SDL_CreateTextureFromSurface(ren, s) : NULL;
+            SDL_FreeSurface(s);
+            text_h += para_h[i];
+        }
+    int most = text_h - clip.h > 0 ? text_h - clip.h : 0;
+    scroll = scroll < 0 ? 0 : scroll > most ? most : scroll;
+    SDL_RenderSetClipRect(ren, &clip);
+    for (int i = 0, y = top - scroll; i < npara && y < bottom; y += para_h[i++]) {
+        int w, h;
+        if (y + para_h[i] < top || !para_tex[i] || SDL_QueryTexture(para_tex[i], NULL, NULL, &w, &h) != 0)
+            continue;
+        SDL_Rect r = {clip.x, y, w, h};
+        SDL_RenderCopy(ren, para_tex[i], NULL, &r);
+    }
+    SDL_RenderSetClipRect(ren, NULL);
+    if (most) { // where the view is in the text
+        SDL_Rect bar = {W - 40, top + (int)((long)clip.h * scroll / text_h), 4, clip.h * clip.h / text_h};
+        SDL_SetRenderDrawColor(ren, 226, 234, 246, 160);
+        SDL_RenderFillRect(ren, &bar);
+    }
+}
+
+static void draw_choices(int y)
+{
+    static const SDL_Color white = {255, 255, 255, 255}, dark = {16, 28, 52, 255};
+    int w[MAXQ], total = 0;
+    for (int i = 0; i < nchoices; i++) {
+        TTF_SizeUTF8(mid, choices[i], &w[i], NULL);
+        w[i] += 32;
+        total += w[i] + (i ? 16 : 0);
+    }
+    for (int i = 0, x = (W - total) / 2; i < nchoices; x += w[i++] + 16) {
+        SDL_Rect r = {x, y, w[i], 40};
+        if (i == chosen)
+            SDL_SetRenderDrawColor(ren, 255, 214, 96, 255);
+        else
+            SDL_SetRenderDrawColor(ren, 16, 28, 52, 190);
+        SDL_RenderFillRect(ren, &r);
+        SDL_Surface *s = TTF_RenderUTF8_Blended(mid, choices[i], i == chosen ? dark : white);
+        if (s) {
+            SDL_Texture *t = SDL_CreateTextureFromSurface(ren, s);
+            SDL_Rect tr = {x + (w[i] - s->w) / 2, y + (40 - s->h) / 2, s->w, s->h};
+            SDL_RenderCopy(ren, t, NULL, &tr);
+            SDL_DestroyTexture(t);
+            SDL_FreeSurface(s);
+        }
+    }
+}
+
 static void draw(SDL_Texture *sky, int waiting)
 {
     static const SDL_Color white = {255, 255, 255, 255}, soft = {214, 226, 240, 255}, green = {150, 236, 128, 255},
@@ -231,9 +338,18 @@ static void draw(SDL_Texture *sky, int waiting)
         text(small, buf, -1, y + 26, soft, 0);
         panel = y + 66;
     }
+    int asking = waiting && nchoices;
     SDL_SetRenderDrawColor(ren, 16, 28, 52, 150);
-    SDL_Rect box = {28, panel - 12, W - 56, H - panel - 36};
+    SDL_Rect box = {28, panel - 12, W - 56, H - panel - (asking ? 92 : 36)};
     SDL_RenderFillRect(ren, &box);
+    if (has('L')) {
+        draw_text_file(panel, box.y + box.h - 8);
+        for (int i = 0; i < nlines; i++)
+            if (lines[i].kind == 'W' && waiting)
+                text(small, lines[i].text, -1, H - 30, white, 0);
+        SDL_RenderPresent(ren);
+        return;
+    }
 
     // the last lines that fit the panel
     int first = nlines, used = 0;
@@ -270,10 +386,56 @@ static void draw(SDL_Texture *sky, int waiting)
             y += text(mid, l->text, 44, y, green, 552) + 10;
         }
     }
+    if (asking)
+        draw_choices(H - 84);
     for (int i = 0; i < nlines; i++)
         if (lines[i].kind == 'W' && waiting)
             text(small, lines[i].text, -1, H - 30, white, 0);
     SDL_RenderPresent(ren);
+}
+
+enum { NONE, LEFT, RIGHT, OK, BACK };
+
+static SDL_GameController *pads[8];
+static int npads;
+
+// what a button or key means here; any button of a pad SDL has no mapping for is OK
+static int meaning(const SDL_Event *e)
+{
+    if (e->type == SDL_CONTROLLERBUTTONDOWN)
+        switch (e->cbutton.button) {
+        case SDL_CONTROLLER_BUTTON_DPAD_LEFT: return LEFT;
+        case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: return RIGHT;
+        case SDL_CONTROLLER_BUTTON_B: return BACK;
+        case SDL_CONTROLLER_BUTTON_DPAD_UP: case SDL_CONTROLLER_BUTTON_DPAD_DOWN: return NONE;
+        default: return OK;
+        }
+    if (e->type == SDL_JOYBUTTONDOWN && !SDL_GameControllerFromInstanceID(e->jbutton.which))
+        return OK;
+    if (e->type == SDL_KEYDOWN)
+        switch (e->key.keysym.sym) {
+        case SDLK_LEFT: return LEFT;
+        case SDLK_RIGHT: return RIGHT;
+        case SDLK_ESCAPE: case SDLK_BACKSPACE: return BACK;
+        case SDLK_UP: case SDLK_DOWN: return NONE;
+        default: return OK;
+        }
+    return NONE;
+}
+
+// up and down held (pad, stick or keys): how far to scroll this frame
+static int scroll_step(void)
+{
+    const Uint8 *k = SDL_GetKeyboardState(NULL);
+    int dir = k[SDL_SCANCODE_DOWN] - k[SDL_SCANCODE_UP];
+    for (int i = 0; i < npads; i++) {
+        SDL_GameController *c = pads[i];
+        dir += SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_DPAD_DOWN) -
+               SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_DPAD_UP);
+        int y = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY);
+        dir += y > 12000 ? 1 : y < -12000 ? -1 : 0;
+    }
+    return dir > 0 ? 14 : dir < 0 ? -14 : 0;
 }
 
 static SDL_Texture *make_sky(void)
@@ -318,7 +480,10 @@ int main(int argc, char **argv)
     SDL_RenderSetLogicalSize(ren, W, H);
     SDL_ShowCursor(SDL_DISABLE);
     for (int i = 0; i < SDL_NumJoysticks(); i++)
-        SDL_JoystickOpen(i);
+        if (SDL_IsGameController(i) && npads < 8 && (pads[npads] = SDL_GameControllerOpen(i)))
+            npads++;
+        else
+            SDL_JoystickOpen(i);
     SDL_Texture *sky = make_sky();
     SDL_DetachThread(SDL_CreateThread(reader, "reader", NULL));
 
@@ -327,19 +492,39 @@ int main(int argc, char **argv)
     int failed = 0, done = 0;
     while (!done) {
         SDL_Event e;
-        while (SDL_PollEvent(&e))
-            if (prompt_at && SDL_GetTicks() - prompt_at > 400 &&
-                    (e.type == SDL_JOYBUTTONDOWN || e.type == SDL_CONTROLLERBUTTONDOWN || e.type == SDL_KEYDOWN))
+        while (SDL_PollEvent(&e)) {
+            int m = meaning(&e);
+            if (!prompt_at || SDL_GetTicks() - prompt_at <= 400 || m == NONE)
+                continue;
+            if (nchoices && (m == LEFT || m == RIGHT)) {
+                chosen = (chosen + (m == RIGHT ? 1 : nchoices - 1)) % nchoices;
+                changed = 1;
+            } else if (m == OK || m == BACK) {
+                if (m == BACK)
+                    chosen = 0;
                 done = 1;
+            }
+        }
         SDL_LockMutex(lock);
         int finished = input_done, prompt = 0;
         failed = 0;
         for (int i = 0; i < nlines; i++) {
             failed |= lines[i].kind == 'E';
-            prompt |= lines[i].kind == 'W';
+            prompt |= strchr("WQL", lines[i].kind) != NULL;
         }
-        if (finished && prompt && !prompt_at)
+        if (finished && prompt && !prompt_at) {
             prompt_at = SDL_GetTicks();
+            changed = 1;
+            parse_choices();
+            int l = has('L');
+            if (l)
+                load_text(lines[l - 1].text);
+        }
+        int step = prompt_at && npara ? scroll_step() : 0;
+        if (step) {
+            scroll += step;
+            changed = 1;
+        }
         if (changed || SDL_GetTicks() - last >= 500) {
             draw(sky, finished && prompt);
             changed = 0;
@@ -354,5 +539,5 @@ int main(int argc, char **argv)
         SDL_Delay(50);
     }
     SDL_Quit();
-    return failed;
+    return nchoices ? chosen : failed;
 }
